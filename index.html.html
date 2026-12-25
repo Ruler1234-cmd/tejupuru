@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Sky for Teju</title>
+<meta name="claude:search" content="A Sky for Teju is a gift page with a quiet night sky. Tap to light stars one by one until they spell Teju, then release lanterns that carry short notes.">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body { height:100%; overflow:hidden; background:#0b0e2a; color:#fff3df; font-family:'Cormorant Garamond',serif; -webkit-tap-highlight-color: transparent; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color: transparent; outline:none; }
+  .top,.bottom { position:fixed; left:0; right:0; text-align:center; padding:0 24px; pointer-events:none; }
+  .top { top:8vh; } .bottom { bottom:10vh; }
+  h1 { font-weight:500; font-size:clamp(2rem,8vw,3.4rem); }
+  #msg { font-style:italic; font-size:clamp(1.25rem,5vw,1.7rem); min-height:3.4em; transition:opacity .6s; text-shadow:0 0 16px #000; }
+  button { position:fixed; width:1px; height:1px; opacity:0; }
+  button:focus-visible { width:auto; height:auto; opacity:1; bottom:12px; left:12px; padding:8px; }
+  #mute { width:auto; height:auto; opacity:.7; top:12px; right:12px; padding:6px 14px; border-radius:20px; border:1px solid #ffc46b88; background:none; color:#fff3df; font:inherit; cursor:pointer; }
+  #mute[hidden] { display:none; }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-label="Night sky. Tap to light a star."></canvas>
+<div class="top"><h1>For Teju</h1></div>
+<div class="bottom"><p id="msg" aria-live="polite">Hey TJ, I made you a sky.<br>Tap anywhere.</p></div>
+<button id="mute" hidden>Music off</button>
+<button id="next">Light the next star</button>
+
+<script>
+// ✏️ MAKE IT YOURS
+const FROM = "Puru";
+const NOTES = [
+  "Hey, are you okay tonight?",
+  "It's fine if you're sad or angry. You're allowed.",
+  "On your heavy days, I wish I could sit right beside you.",
+  "You're a good hand to hold on a long walk.",
+  "That sweet little baby voice of yours, I love it.",
+  "You don't know how many of my good days have you in them.",
+  "When you call me Puru, something in me goes soft.",
+  "You don't have to be strong with me.",
+  "Your happy is one of my favourite things to watch.",
+  "The world feels a bit kinder with you in it.",
+  "I hope you see yourself the way I see you.",
+  "If tonight feels lonely, look up. I'm under the same sky.",
+  "Thank you for letting me know the silly side of you.",
+  "Here's to more walks, silly voices and long talks.",
+  "Like the night sky, you're beautiful even on your quiet nights."
+];
+
+// each list is one stroke of a letter
+const STROKES = [
+  [[0,0],[.5,0],[1,0]], [[.5,0],[.5,1],[.5,2]],                 // T
+  [[2.4,0],[1.6,0],[1.6,1],[1.6,2],[2.4,2]], [[1.6,1],[2.2,1]], // e
+  [[3.1,0],[3.9,0]], [[3.5,0],[3.5,1.6],[3.2,2],[2.9,1.7]],     // j
+  [[4.4,0],[4.4,1.5],[4.9,2],[5.4,1.5],[5.4,0]]                 // u
+];
+const STARS = STROKES.flatMap((s, k) => s.map((p, i) => ({ x:p[0], y:p[1], link:i > 0, k })));
+// strokes that start on an existing point share that star
+const UNIQUE = STARS.filter((s, i) => !STARS.slice(0, i).some(o => o.x === s.x && o.y === s.y));
+
+const cv = document.getElementById('sky'), ctx = cv.getContext('2d'), msg = document.getElementById('msg');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W, H, dust = [], lanterns = [], lit = 0, note = 0, shoot = null;
+
+function resize() {
+  const d = devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  cv.width = W * d; cv.height = H * d; ctx.setTransform(d,0,0,d,0,0);
+  dust = Array.from({length:180}, () => ({ x:Math.random()*W, y:Math.random()*H, r:Math.random()*1.2, p:Math.random()*6 }));
+}
+function pos(s) {
+  const u = Math.min(W * .84 / 5.4, H * .3 / 2, 130);
+  return [W/2 + (s.x - 2.7) * u, H * .47 + (s.y - 1) * u];
+}
+const same = (a, b) => a.x === b.x && a.y === b.y;
+const isLit = s => UNIQUE.findIndex(o => same(o, s)) < lit;
+
+function say(text) {
+  msg.style.opacity = 0;
+  setTimeout(() => { msg.textContent = text; msg.style.opacity = 1; }, 300);
+}
+function tap(x, y) {
+  if (lit < UNIQUE.length) {
+    lit++;
+    if (lit === 4) say("Keep going. Something is appearing.");
+    if (lit === 12) say("Halfway there. No skipping.");
+    if (lit === UNIQUE.length) say("Look, that's you." + (FROM ? " From " + FROM + "." : ""));
+  } else {
+    if (note % NOTES.length === 0 && !still) shoot = { x:W*.3, y:H*.12, a:1 };
+    lanterns.push({ x, y, p:Math.random()*6 });
+    if (lanterns.length > 40) lanterns.shift();
+    say(NOTES[note++ % NOTES.length]);
+    if (note % 3 === 0 && !still) shoot = { x:Math.random()*W*.5, y:H*.1, a:1 };
+  }
+}
+function draw(t) {
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#080a22'); g.addColorStop(1,'#35204f');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  const time = still ? 0 : t;
+  for (const s of dust) {
+    ctx.fillStyle = `rgba(255,243,223,${.35 + .3*Math.sin(time/800 + s.p)})`;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,196,107,.55)'; ctx.lineWidth = 1.2;
+  STARS.forEach((s, i) => {
+    if (!s.link || !isLit(s) || !isLit(STARS[i-1])) return;
+    ctx.beginPath(); ctx.moveTo(...pos(STARS[i-1])); ctx.lineTo(...pos(s)); ctx.stroke();
+  });
+  ctx.shadowColor = '#ffc46b';
+  UNIQUE.forEach((s, i) => {
+    const on = i < lit, next = i === lit;
+    ctx.shadowBlur = on ? 18 : 0;
+    ctx.fillStyle = on ? '#ffe2ac' : next ? `rgba(255,226,172,${.45 + .25*Math.sin(time/300)})` : 'rgba(255,255,255,.12)';
+    ctx.beginPath(); ctx.arc(...pos(s), on ? 3.8 : 2.6, 0, 7); ctx.fill();
+  });
+  ctx.shadowBlur = 25; ctx.fillStyle = '#ffc46b';
+  for (const l of lanterns) {
+    if (!still) l.y -= .6;
+    ctx.beginPath(); ctx.roundRect(l.x - 7 + Math.sin(time/1000 + l.p)*10, l.y, 14, 19, 5); ctx.fill();
+  }
+  lanterns = lanterns.filter(l => l.y > -30);
+  if (shoot) {
+    ctx.strokeStyle = `rgba(255,255,255,${shoot.a})`;
+    ctx.beginPath(); ctx.moveTo(shoot.x, shoot.y); ctx.lineTo(shoot.x - 70, shoot.y - 28); ctx.stroke();
+    shoot.x += 9; shoot.y += 3.6; shoot.a -= .015;
+    if (shoot.a <= 0) shoot = null;
+  }
+  ctx.shadowBlur = 0;
+  requestAnimationFrame(draw);
+}
+// plays music.mp3 from the same folder, crossfading each repeat into the next
+const END = 369, FADE = 7;   // skips the silent tail of the track
+const players = [new Audio('music.mp3'), new Audio('music.mp3')];
+let current = 0, started = false, muted = false;
+function startMusic() {
+  if (started) return;
+  started = true;
+  const [first, second] = players;
+  second.muted = true;
+  second.play().then(() => { second.pause(); second.currentTime = 0; second.muted = muted; }).catch(() => {});
+  first.play().then(() => { mute.hidden = false; }).catch(() => { started = false; });
+  setInterval(() => {
+    const now = players[current], other = players[1 - current];
+    const left = END - now.currentTime;
+    if (left > FADE) { now.volume = 1; return; }
+    if (other.paused) { other.currentTime = 0; other.volume = 0; other.play(); }
+    const k = Math.max(0, Math.min(1, left / FADE));
+    now.volume = Math.sin(k * Math.PI / 2);
+    other.volume = Math.cos(k * Math.PI / 2);
+    if (left <= 0) { now.pause(); current = 1 - current; }
+  }, 100);
+}
+const mute = document.getElementById('mute');
+mute.addEventListener('click', e => {
+  e.stopPropagation();
+  muted = !muted;
+  players.forEach(p => p.muted = muted);
+  mute.textContent = muted ? 'Music on' : 'Music off';
+});
+// phones only allow sound from a tap
+document.addEventListener('click', () => { if (lit === UNIQUE.length) startMusic(); });
+
+cv.addEventListener('pointerdown', e => tap(e.clientX, e.clientY));
+document.getElementById('next').addEventListener('click', () => tap(W/2, H*.75));
+addEventListener('resize', resize);
+resize();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
